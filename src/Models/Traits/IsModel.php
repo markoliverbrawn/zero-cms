@@ -145,9 +145,12 @@ trait IsModel
             $values[] = $this->site_id ?? App::getCurrentSiteId();
         }
 
-        // Add type if static::$modelType is set and the table is a polymorphic table (e.g. pages)
+        // Add type if static::$modelType is set and the table has a type column (pages, and module
+        // tables such as blog_posts). HasSlug::findBySlug() filters on `type`, so a row created
+        // without it can never be opened by slug -- keyed on the column rather than a list of
+        // table names so a module's polymorphic table can't silently fall out of this again.
         $modelType = \property_exists(static::class, 'modelType') ? static::$modelType : null;
-        if ($modelType !== null && !\in_array('type', $fields) && static::$tableName === 'pages') {
+        if ($modelType !== null && !\in_array('type', $fields) && DB::hasColumn(static::$tableName, 'type')) {
             $fields[] = 'type';
             $placeholders[] = '?';
             $values[] = $modelType;
