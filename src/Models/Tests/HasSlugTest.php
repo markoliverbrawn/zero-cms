@@ -9,6 +9,16 @@ use Zero\Models\User;
 use Zero\Database\DB;
 use Zero\Core\App;
 
+/**
+ * A Page subclass on its own polymorphic table, standing in for a module model such as Blog's Post.
+ */
+class HasSlugTypedItem extends Page
+{
+    protected static $tableName = 'has_slug_typed_items';
+    protected static $modelType = 'typed-item';
+    protected static $fillable = ['title', 'slug', 'content', 'status'];
+}
+
 echo "=== HasSlug Component Tests ===\n";
 
 // 1. Setup active site tenant and mock it in App
@@ -158,6 +168,40 @@ try {
     assert_test($homePage2->slug === '', "Page with slug_part explicitly set to 'home' generates an empty string slug");
 
     $homePage2->forceDelete();
+
+    // 7. A Page subclass on its own table (like a module's blog_posts) gets its `type` written on
+    // create, so findBySlug() -- which filters on that type -- can open it. Regression: create()
+    // once only wrote `type` for the pages table, so every admin-created blog post 404'd.
+    echo "Testing a Page subclass on its own typed table is findable by slug after create...\n";
+    DB::query("DROP TABLE IF EXISTS has_slug_typed_items");
+    DB::query("
+        CREATE TABLE has_slug_typed_items (
+            id VARCHAR(36) PRIMARY KEY,
+            site_id VARCHAR(36) NULL,
+            title VARCHAR(255) NULL,
+            slug VARCHAR(255) NULL,
+            content LONGTEXT NULL,
+            status VARCHAR(20) NULL,
+            type VARCHAR(50) NULL,
+            created_at DATETIME NULL,
+            updated_at DATETIME NULL,
+            deleted_at DATETIME NULL
+        )
+    ");
+    $typedItem = new HasSlugTypedItem([
+        'title' => 'Typed Draft Item',
+        'status' => 'draft',
+        'site_id' => $siteId
+    ]);
+    $typedItem->save();
+    $typedRow = DB::query("SELECT type FROM has_slug_typed_items WHERE id = ?", [$typedItem->id])->fetch();
+    assert_test(($typedRow['type'] ?? null) === 'typed-item', "create() writes the model type to a non-pages table that has a type column");
+    assert_test(HasSlugTypedItem::findBySlug($typedItem->slug) instanceof HasSlugTypedItem, "Admin can open a newly created draft on a non-pages typed table by slug");
+
+    // A row whose type was never written (created before the create() fix) still opens by slug.
+    DB::query("UPDATE has_slug_typed_items SET type = NULL WHERE id = ?", [$typedItem->id]);
+    assert_test(HasSlugTypedItem::findBySlug($typedItem->slug) instanceof HasSlugTypedItem, "A row with a NULL type is still found by slug (findBySlug does not filter on type)");
+    DB::query("DROP TABLE IF EXISTS has_slug_typed_items");
 
     // Clean up
     $parentPage->forceDelete();

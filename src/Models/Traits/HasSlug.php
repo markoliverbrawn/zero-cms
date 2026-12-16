@@ -49,12 +49,10 @@ trait HasSlug
             $sql .= " AND status = 'published'";
         }
 
-        // Enforce polymorphic type restrictions if configured and column exists
-        $modelType = \property_exists(static::class, 'modelType') ? static::$modelType : null;
-        if ($modelType !== null && DB::hasColumn(static::$tableName, 'type')) {
-            $sql .= " AND `type` = ?";
-            $params[] = $modelType;
-        }
+        // No `type` filter: every slugged model has its own table (Page has no $modelType, and a
+        // module model like Blog's Post lives in blog_posts), so the table already identifies the
+        // model. Filtering on `type` only ever hid rows whose type wasn't written -- every
+        // admin-created blog post 404'd that way.
         $sql .= " LIMIT 1";
 
         $stmt = DB::query($sql, $params);
