@@ -53,7 +53,14 @@ class ResetController implements Controller
 
             // A token only redeems on the tenant that issued it.
             $row = \is_string($token) && $token !== ''
-                ? DB::query('SELECT * FROM password_resets WHERE token = ? AND site_id = ? LIMIT 1', [\hash('sha256', $token), App::getCurrentSiteId()])->fetch()
+                // Joined on a live user: a token issued before the account was deleted must not
+                // quietly re-arm it with a new password.
+                ? DB::query(
+                    'SELECT pr.* FROM password_resets pr
+                     JOIN users u ON u.id = pr.user_id AND u.deleted_at IS NULL
+                     WHERE pr.token = ? AND pr.site_id = ? LIMIT 1',
+                    [\hash('sha256', $token), App::getCurrentSiteId()]
+                )->fetch()
                 : false;
             if (!$row || \strtotime($row['expires_at']) < \time()) {
                 // Log failed attempt to increment rate limit counter

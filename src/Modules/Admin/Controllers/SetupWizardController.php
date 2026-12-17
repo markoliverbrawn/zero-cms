@@ -122,6 +122,12 @@ class SetupWizardController
             throw new Exception("Password confirmation does not match password.");
         }
 
+        // The account created here is the first super_admin, so it gets the same policy as every
+        // other password set in the app.
+        if (($policyError = Security::passwordPolicyError((string) $inputs['password'])) !== null) {
+            throw new Exception($policyError);
+        }
+
         // 2. Programmatically Run Migrations Upward to establish the database schema
         try {
             \ob_start();

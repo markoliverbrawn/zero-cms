@@ -229,29 +229,63 @@ class Security {
     }
 
     /**
-     * Check if authentication attempts are exceeded for a combination of IP and identifier.
-     * Action parameter can be 'login' or 'password_reset'.
+     * Audit-log actions that checkAuthRateLimit() counts, keyed by throttle category. Rows with
+     * these actions (plus the matching *_lockout rows) are kept out of reach of tenant purges while
+     * they are inside the throttle window -- see authThrottleActions().
+     */
+    private const AUTH_THROTTLE_ACTIONS = [
+        'login' => ['login_failed', 'frontend_login_failed'],
+        // Successful reset requests count too, so a known username can't be flooded with emails.
+        'password_reset' => [
+            'password_reset_failed',
+            'password_reset_request_failed',
+            'password_reset_request',
+            'frontend_password_reset_request',
+        ],
+        'registration' => ['registration_failed'],
+        'demo_creation' => ['demo_creation_failed', 'demo_creation_success'],
+    ];
+
+    /**
+     * Longest window any caller passes to checkAuthRateLimit() (demo creation uses an hour); tenant
+     * purges keep throttle rows younger than this.
+     */
+    public const AUTH_THROTTLE_RETENTION_SECONDS = 3600;
+
+    /**
+     * Every audit-log action that feeds or records auth throttling, for callers that must not let
+     * a tenant delete them (the per-site audit-log purge).
+     *
+     * @return string[] Action names.
+     */
+    public static function authThrottleActions(): array
+    {
+        $actions = [];
+        foreach (self::AUTH_THROTTLE_ACTIONS as $category => $categoryActions) {
+            $actions = \array_merge($actions, $categoryActions, [$category . '_lockout']);
+        }
+        return \array_values(\array_unique($actions));
+    }
+
+    /**
+     * Check whether authentication attempts are exceeded. Two counters apply:
+     * - per client IP, blocking at $maxAttempts (one source trying many passwords or usernames);
+     * - per identifier from any IP, blocking at $maxAttempts for resets/registration but at four
+     *   times that for login, so a stranger can't lock a known account out with five bad guesses.
+     *
+     * Soft-deleted rows still count: a site admin can soft-delete audit rows through the model
+     * API, and that must not reset a lockout on a global (super_admin) account.
      */
     public static function checkAuthRateLimit(string $action, string $identifier, int $maxAttempts = 5, int $decaySeconds = 900): bool
     {
         $ip = self::getClientIp();
         $timeWindow = \gmdate('Y-m-d H:i:s', \time() - $decaySeconds);
 
-        // Map general actions to database actions
-        $failedActions = [];
-        if ($action === 'login') {
-            $failedActions = ['login_failed', 'frontend_login_failed'];
-        } elseif ($action === 'password_reset') {
-            $failedActions = ['password_reset_failed', 'password_reset_request_failed'];
-        } elseif ($action === 'demo_creation') {
-            $failedActions = ['demo_creation_failed', 'demo_creation_success'];
-        }
-
+        $failedActions = self::AUTH_THROTTLE_ACTIONS[$action] ?? [];
         if (empty($failedActions)) {
             return true;
         }
 
-        // Prepare query with correct in clause
         $placeholders = \implode(',', \array_fill(0, \count($failedActions), '?'));
         $params = \array_merge($failedActions, [$timeWindow]);
 
@@ -259,21 +293,25 @@ class Security {
             SELECT meta FROM audit_logs
             WHERE action IN ({$placeholders})
               AND created_at >= ?
-              AND deleted_at IS NULL
         ", $params)->fetchAll();
 
-        $attempts = 0;
+        $ipAttempts = 0;
+        $identifierAttempts = 0;
         foreach ($logs as $log) {
             $meta = \json_decode($log['meta'] ?? '{}', true);
-            $metaIp = $meta['ip_address'] ?? '';
-            $metaUser = $meta['username'] ?? '';
+            $metaIp = \is_array($meta) ? (string) ($meta['ip_address'] ?? '') : '';
+            $metaUser = \is_array($meta) ? (string) ($meta['username'] ?? '') : '';
 
-            if ($metaIp === $ip || (!empty($metaUser) && \strtolower($metaUser) === \strtolower($identifier))) {
-                $attempts++;
+            if ($metaIp !== '' && $metaIp === $ip) {
+                $ipAttempts++;
+            }
+            if ($metaUser !== '' && \strtolower($metaUser) === \strtolower($identifier)) {
+                $identifierAttempts++;
             }
         }
 
-        return $attempts < $maxAttempts;
+        $identifierLimit = $action === 'login' ? $maxAttempts * 4 : $maxAttempts;
+        return $ipAttempts < $maxAttempts && $identifierAttempts < $identifierLimit;
     }
 
     /**

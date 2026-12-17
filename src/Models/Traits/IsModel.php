@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace Zero\Models\Traits;
 
 use Zero\Core\App;
+use Zero\Models\User;
 use Zero\Database\DB;
 use Zero\Support\BlockHelper;
 use Zero\Support\I18n;
@@ -247,7 +248,9 @@ trait IsModel
 
         $siteId = $row['site_id'];
         if ($siteId === null || $siteId === '') {
-            return $tableName === 'users';
+            // Global (super_admin) accounts are reachable only by callers who could manage them;
+            // a site admin must not read platform accounts' usernames and emails.
+            return $tableName === 'users' && App::authorize(User::SUPER_ADMIN_PERMISSION);
         }
 
         return (string) $siteId === (string) App::getCurrentSiteId();

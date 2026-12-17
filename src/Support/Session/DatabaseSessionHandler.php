@@ -32,7 +32,7 @@ use Zero\Database\DB;
  * data. read()/write()/destroy() take out a MySQL advisory lock keyed on the session id to restore
  * that serialization.
  */
-class DatabaseSessionHandler implements \SessionHandlerInterface
+class DatabaseSessionHandler implements \SessionHandlerInterface, \SessionUpdateTimestampHandlerInterface
 {
     /**
      * The session id currently holding this handler's advisory lock, or null if none is held.
@@ -122,6 +122,38 @@ class DatabaseSessionHandler implements \SessionHandlerInterface
             \error_log('DatabaseSessionHandler::read failed: ' . $exception->getMessage());
 
             return '';
+        }
+    }
+
+    /**
+     * Refresh a session's activity time when its data is unchanged (lazy write). Delegates to
+     * write(), which also releases the advisory lock read() took.
+     *
+     * @param string $id   The session identifier.
+     * @param string $data The serialized session payload.
+     * @return bool True on success, false on failure.
+     */
+    public function updateTimestamp($id, $data): bool
+    {
+        return $this->write($id, $data);
+    }
+
+    /**
+     * Whether a session id already exists. With session.use_strict_mode on, PHP calls this before
+     * read() and issues a fresh id for an unknown one, so an attacker-chosen id planted in a
+     * victim's cookie is never adopted (session fixation).
+     *
+     * @param string $id The session identifier.
+     * @return bool True when a stored session has this id.
+     */
+    public function validateId($id): bool
+    {
+        try {
+            return (bool) DB::query("SELECT 1 FROM sessions WHERE id = ?", [$id])->fetchColumn();
+        } catch (\Throwable $exception) {
+            \error_log('DatabaseSessionHandler::validateId failed: ' . $exception->getMessage());
+
+            return false;
         }
     }
 

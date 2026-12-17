@@ -5,10 +5,14 @@ use Zero\Support\Assets;
 use Zero\Support\Security;
 use Zero\Support\Str;
 
-$gap = $block['gap'] ?? '16px';
-$colsDesktop = $block['cols_desktop'] ?? '4';
-$colsTablet = $block['cols_tablet'] ?? '2';
-$colsMobile = $block['cols_mobile'] ?? '1';
+// Layout values land inside a style="" attribute, where HTML-escaping alone doesn't stop a ';'
+// from starting a new CSS declaration. Check each against the settings form's options (see
+// blocks/admin/settings/grid.php), as gallery.php does, falling back to the default.
+$allowed = static fn($value, array $ok, string $default): string => in_array((string) $value, $ok, true) ? (string) $value : $default;
+$gap = $allowed($block['gap'] ?? '16px', ['0', '16px', '24px', '32px'], '16px');
+$colsDesktop = $allowed($block['cols_desktop'] ?? '4', ['1', '2', '3', '4'], '4');
+$colsTablet = $allowed($block['cols_tablet'] ?? '2', ['1', '2', '3'], '2');
+$colsMobile = $allowed($block['cols_mobile'] ?? '1', ['1', '2'], '1');
 $items = $block['items'] ?? [];
 
 // This block used to run its own unscoped "SELECT * FROM media WHERE id IN (...)" purely to
@@ -26,8 +30,8 @@ $cardWidth = 800;
             $iLinkUrl = ''; // e.g. javascript: -- render the card unlinked
         }
         $iMediaId = $item['media_id'] ?? '';
-        $iColSpanDesktop = $item['col_span_desktop'] ?? '1';
-        $iColSpanTablet = $item['col_span_tablet'] ?? '1';
+        $iColSpanDesktop = $allowed($item['col_span_desktop'] ?? '1', ['1', '2', '3', '4'], '1');
+        $iColSpanTablet = $allowed($item['col_span_tablet'] ?? '1', ['1', '2', '3'], '1');
         
         $isSvg = false;
         $isVideo = false;

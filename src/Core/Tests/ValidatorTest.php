@@ -89,4 +89,19 @@ $validatedData = $validatorFilter->getValidatedData();
 assert_test(isset($validatedData['title']) && isset($validatedData['status']), "Validated payload contains expected fields");
 assert_test(!isset($validatedData['untrusted_unvalidated_field']), "Validated payload strictly filters out non-declared fields");
 
+// Non-scalar input to a built-in rule fails validation instead of throwing a TypeError (500).
+echo "Testing arrays fail built-in rules cleanly...\n";
+foreach (['min:3', 'max:50', 'email', 'phone', 'regex:/^a/', 'numeric', 'integer'] as $rule) {
+    $threw = false;
+    try {
+        $passes = (new Validator(['name' => ['x']], ['name' => $rule]))->validate();
+    } catch (\Throwable $e) {
+        $threw = true;
+        $passes = true;
+    }
+    assert_test(!$threw && $passes === false, "An array fails '{$rule}' without an exception");
+}
+assert_test((new Validator(['age' => 30], ['age' => 'integer|min:18|max:99']))->validate() === true, "An int from a JSON body still passes numeric rules");
+assert_test((new Validator(['phone' => 5551234567], ['phone' => 'phone']))->validate() === true, "An int phone number is checked as a string");
+
 echo "Validator component tests completed successfully!\n";

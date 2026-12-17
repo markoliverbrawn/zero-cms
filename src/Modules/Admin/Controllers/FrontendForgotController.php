@@ -46,7 +46,7 @@ class FrontendForgotController implements Controller
         if ($method === 'POST') {
             App::applyCsrfMiddleware();
             
-            $username = \trim($_POST['username'] ?? '');
+            $username = \is_string($_POST['username'] ?? null) ? \trim($_POST['username']) : '';
             $siteId = App::getCurrentSiteId();
 
             // Enforce centralized rate limiting and progressive lockout protection via Middleware

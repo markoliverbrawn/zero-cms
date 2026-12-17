@@ -25,7 +25,7 @@ use Zero\Support\Security;
 class AuthThrottlingMiddleware
 {
     /**
-     * Intercept and throttle authentication attempts (login and password resets) based on username/IP.
+     * Intercept and throttle authentication attempts (login, password resets and registration) based on username/IP.
      *
      * @param string $action Action category ('login' or 'password_reset').
      * @param string $view View template path to render on lockout.
@@ -36,7 +36,8 @@ class AuthThrottlingMiddleware
     {
         $method = $_SERVER['REQUEST_METHOD'];
         if ($method === 'POST') {
-            $username = \trim($_POST['username'] ?? '');
+            // A non-string username (username[]=...) would TypeError in trim(); treat it as absent.
+            $username = \is_string($_POST['username'] ?? null) ? \trim($_POST['username']) : '';
             if (empty($username)) {
                 // Fallback to IP address if no username is present (e.g., during reset completion)
                 $username = Security::getClientIp();
@@ -49,9 +50,11 @@ class AuthThrottlingMiddleware
                     'ip_address' => $ip
                 ]);
 
-                $errorMsg = $action === 'login' 
-                    ? 'Too many failed login attempts. Please try again in 15 minutes.' 
-                    : 'Too many failed password reset attempts. Please try again in 15 minutes.';
+                $errorMsg = match ($action) {
+                    'login' => 'Too many failed login attempts. Please try again in 15 minutes.',
+                    'registration' => 'Too many sign-up attempts. Please try again in 15 minutes.',
+                    default => 'Too many password reset attempts. Please try again in 15 minutes.',
+                };
 
                 $viewData['error'] = $errorMsg;
                 if (!isset($viewData['csrf'])) {

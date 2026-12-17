@@ -12,6 +12,7 @@ declare(strict_types=1);
 namespace Zero\Models\Traits;
 
 use Zero\Core\App;
+use Zero\Models\User;
 use Zero\Database\DB;
 
 /**
@@ -61,8 +62,9 @@ trait Paginates
         // Multi-tenant isolation filter (exclude sites table)
         $tableName = static::$tableName ?? \strtolower((new \ReflectionClass(static::class))->getShortName()) . 's';
         if ($tableName !== 'sites') {
-            if ($tableName === 'users') {
-                // Show users belonging to this site AND global super-admins (site_id IS NULL)
+            if ($tableName === 'users' && App::authorize(User::SUPER_ADMIN_PERMISSION)) {
+                // Super admins also see global accounts (site_id IS NULL); site admins see only
+                // their own site's users, so platform accounts' usernames and emails stay private.
                 $where[] = "(site_id = ? OR site_id IS NULL)";
                 $params[] = App::getCurrentSiteId();
             } else {

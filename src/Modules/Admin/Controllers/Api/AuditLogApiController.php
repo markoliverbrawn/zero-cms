@@ -13,6 +13,7 @@ namespace Zero\Modules\Admin\Controllers\Api;
 
 use Zero\Core\App;
 use Zero\Database\DB;
+use Zero\Modules\Security\Models\AuditLog;
 use Zero\Support\Logger;
 use Zero\Support\Permissions;
 
@@ -67,7 +68,7 @@ class AuditLogApiController extends AdminApiControllerBase
             DB::query("DELETE FROM audit_logs");
 
             // Also log this global purge action itself in the logs (since it was just emptied, this starts fresh)
-            Logger::log('purge_all_audit_logs', 'audit_logs', '*', [
+            Logger::log($user['id'] ?? null, 'purge_all_audit_logs', 'audit_logs', '*', [
                 'user' => $user['username'],
                 'scope' => 'global'
             ]);
@@ -85,11 +86,12 @@ class AuditLogApiController extends AdminApiControllerBase
                 ], 403);
             }
 
-            // Purge only the active site's logs!
-            DB::query("DELETE FROM audit_logs WHERE site_id = ?", [$siteId]);
+            // Purge only the active site's logs; auth-throttling rows inside their window are kept
+            // (see AuditLog::purgeForSite()).
+            AuditLog::purgeForSite($siteId);
 
             // Log the purge action itself for the site
-            Logger::log('purge_audit_logs', 'audit_logs', '*', [
+            Logger::log($user['id'] ?? null, 'purge_audit_logs', 'audit_logs', '*', [
                 'user' => $user['username'],
                 'scope' => 'site'
             ]);

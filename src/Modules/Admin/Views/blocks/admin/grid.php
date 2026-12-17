@@ -21,7 +21,11 @@ if (!empty($mediaIds)) {
     $uniqueIds = array_unique(array_filter($mediaIds));
     if (!empty($uniqueIds)) {
         $placeholders = implode(',', array_fill(0, count($uniqueIds), '?'));
-        $stmt = DB::query("SELECT * FROM media WHERE id IN ($placeholders)", array_values($uniqueIds));
+        // Scoped to this site's live media, so a pasted id from another tenant shows nothing.
+        $stmt = DB::query(
+            "SELECT * FROM media WHERE id IN ($placeholders) AND site_id = ? AND deleted_at IS NULL",
+            array_merge(array_values($uniqueIds), [App::getCurrentSiteId()])
+        );
         $rows = $stmt->fetchAll();
         foreach ($rows as $row) {
             $mediaRecords[$row['id']] = $row;

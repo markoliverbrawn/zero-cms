@@ -114,8 +114,12 @@ trait HandlesRequests
         }
 
         // static files fallback
-        $static = \rtrim($publicDir, '/') . $uri;
-        if (\file_exists($static) && \is_file($static)) {
+        // Resolved and required to stay inside public/: a front server that passes '..' segments
+        // through unnormalised must not turn this into a read of .env or the source tree.
+        $publicRoot = \realpath($publicDir);
+        $static = \realpath(\rtrim($publicDir, '/') . $uri);
+        if ($publicRoot !== false && $static !== false
+            && \str_starts_with($static, $publicRoot . DIRECTORY_SEPARATOR) && \is_file($static)) {
             $ext = \strtolower(\pathinfo($static, PATHINFO_EXTENSION));
             $mimes = [
                 'css' => 'text/css',
