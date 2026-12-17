@@ -39,7 +39,7 @@ class ForgotController implements Controller
         $method = $_SERVER['REQUEST_METHOD'];
         if ($method === 'POST') {
             App::applyCsrfMiddleware();
-            $username = \trim($_POST['username'] ?? '');
+            $username = \is_string($_POST['username'] ?? null) ? \trim($_POST['username']) : '';
 
             // Enforce centralized rate limiting and progressive lockout protection via Middleware
             AuthThrottlingMiddleware::handle('password_reset', 'admin/forgot', [], function() {});

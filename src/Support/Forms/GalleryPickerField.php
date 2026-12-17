@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Zero\Support\Forms;
 
+use Zero\Core\App;
 use Zero\Core\Template;
 use Zero\Database\DB;
 
@@ -52,7 +53,11 @@ class GalleryPickerField extends AbstractFormField
             $ids = \array_filter(\array_map('trim', \explode(',', $csv)));
             if (!empty($ids)) {
                 $placeholders = \implode(',', \array_fill(0, \count($ids), '?'));
-                $images = DB::query("SELECT id, path FROM media WHERE id IN ($placeholders)", $ids)->fetchAll();
+                // Scoped to this site's live media, so a pasted id from another tenant shows nothing.
+                $images = DB::query(
+                    "SELECT id, path FROM media WHERE id IN ($placeholders) AND site_id = ? AND deleted_at IS NULL",
+                    \array_merge(\array_values($ids), [App::getCurrentSiteId()])
+                )->fetchAll();
             }
         }
 

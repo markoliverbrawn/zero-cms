@@ -67,3 +67,10 @@ $blockHtml = '<pre><code class="language-php">function test() {}</code></pre>';
 $highlightedBlock = Str::highlightHtml($blockHtml);
 assert_test(str_contains($highlightedBlock, 'block-code-container'), "Wraps syntax highlighted code in container element");
 assert_test(str_contains($highlightedBlock, 'tok-keyword'), "Decodes and parses raw code inside block-code elements");
+
+// highlightHtml() runs a regex over sanitised HTML; an attribute holding "</code></pre>" must not
+// end the match early and let markup after it out of the attribute (relies on the serialiser
+// escaping '<' inside attributes -- this pins that).
+$attrBreakout = \Zero\Support\Security::sanitizeHtml('<pre><code class="language-x"><span title="</code></pre><img src=x onerror=alert(1)>">x</span></code></pre>');
+$highlightedBreakout = Str::highlightHtml($attrBreakout);
+assert_test(!preg_match('/<img[^>]*onerror/i', $highlightedBreakout), "An attribute containing </code></pre> can't smuggle a live element through highlighting");

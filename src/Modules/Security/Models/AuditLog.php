@@ -11,8 +11,10 @@ declare(strict_types=1);
 
 namespace Zero\Modules\Security\Models;
 
+use Zero\Database\DB;
 use Zero\Interfaces\Model as ModelInterface;
 use Zero\Models\Traits\IsModel;
+use Zero\Support\Security;
 
 /**
  * Class AuditLog
@@ -83,5 +85,25 @@ class AuditLog implements ModelInterface
     public static function getEditLabel(): string
     {
         return 'View';
+    }
+
+    /**
+     * Delete one site's audit logs, keeping auth-throttling rows still inside their window. The
+     * login lockout counts failures across all sites, so letting a site admin purge them would
+     * reset the lockout on a global (super_admin) account and allow unlimited password guessing.
+     *
+     * @param string $siteId Tenant whose logs are purged.
+     * @return void
+     */
+    public static function purgeForSite(string $siteId): void
+    {
+        $throttleActions = Security::authThrottleActions();
+        $placeholders = \implode(',', \array_fill(0, \count($throttleActions), '?'));
+        $retainSince = \gmdate('Y-m-d H:i:s', \time() - Security::AUTH_THROTTLE_RETENTION_SECONDS);
+
+        DB::query(
+            "DELETE FROM audit_logs WHERE site_id = ? AND NOT (action IN ({$placeholders}) AND created_at >= ?)",
+            \array_merge([$siteId], $throttleActions, [$retainSince])
+        );
     }
 }

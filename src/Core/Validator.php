@@ -117,9 +117,10 @@ class Validator
                 $fieldRules = \explode('|', $fieldRules);
             }
 
-            $value = $this->data[$field] ?? null;
+            $rawValue = $this->data[$field] ?? null;
 
             foreach ($fieldRules as $ruleDeclaration) {
+                $value = $rawValue;
                 // Support rules with parameters, e.g. "min:3" or "max:50"
                 $parts = \explode(':', $ruleDeclaration, 2);
                 $ruleName = $parts[0];
@@ -142,6 +143,20 @@ class Validator
                 // 2. Process built-in rules
                 $passed = true;
                 $message = '';
+
+                // Built-in rules all operate on scalars; an array (e.g. a JSON body sending
+                // "name": []) would TypeError in strlen()/preg_match() and 500. Fail it as invalid
+                // instead. Custom rules still receive the raw value and decide for themselves.
+                $builtInRules = ['email', 'phone', 'numeric', 'integer', 'min', 'max', 'regex'];
+                if (!\is_scalar($value) && \in_array($ruleName, $builtInRules, true)) {
+                    $this->addError($field, $ruleName, "The {$field} field is invalid.", $ruleParam);
+                    break;
+                }
+                if (\is_scalar($value) && !\is_string($value) && \in_array($ruleName, $builtInRules, true)) {
+                    // Ints/floats/bools from a JSON body: built-ins compare them as strings (this
+                    // file is strict_types, so strlen()/preg_match() would reject a non-string).
+                    $value = (string) $value;
+                }
 
                 switch ($ruleName) {
                     case 'email':

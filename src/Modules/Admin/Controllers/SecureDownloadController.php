@@ -79,7 +79,11 @@ class SecureDownloadController implements Controller
 
             \header('Content-Description: File Transfer');
             \header('Content-Type: ' . $mimeType);
-            \header('Content-Disposition: attachment; filename="' . \basename($originalName) . '"');
+            // ASCII fallback with quotes/backslashes/controls stripped so the name can't break out of
+            // filename="..."; the exact UTF-8 name goes in RFC 5987's filename*.
+            $downloadName = \basename((string) $originalName);
+            $asciiName = \preg_replace('/[^\x20-\x7E]|["\\\\]/', '_', $downloadName);
+            \header('Content-Disposition: attachment; filename="' . $asciiName . '"; filename*=UTF-8\'\'' . \rawurlencode($downloadName));
             \header('Content-Length: ' . $fileSize);
             \header('Expires: 0');
             \header('Cache-Control: private, must-revalidate');

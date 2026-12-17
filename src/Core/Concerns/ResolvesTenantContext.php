@@ -179,7 +179,10 @@ trait ResolvesTenantContext
             \session_start([
                 'cookie_httponly' => true,
                 'cookie_secure' => Security::resolveScheme() === 'https',
-                'cookie_samesite' => 'Lax'
+                'cookie_samesite' => 'Lax',
+                // Refuse session ids the server didn't issue (session fixation); the database
+                // handler answers this through validateId().
+                'use_strict_mode' => true,
             ]);
         }
     }
