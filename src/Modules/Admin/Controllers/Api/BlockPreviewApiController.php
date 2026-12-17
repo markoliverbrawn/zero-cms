@@ -90,7 +90,9 @@ class BlockPreviewApiController extends AdminApiControllerBase
             $bypassSanitizer = $registeredBlock['bypass_preview_sanitizer'] ?? false;
 
             if (!$bypassSanitizer) {
-                $html = Security::sanitizeHtml($html);
+                // Plain image url()s are kept: hero templates set their background inline, and
+                // the strict url() refusal left every preview without its image.
+                $html = Security::sanitizeHtml($html, true, allowStyleImageUrls: true);
             }
 
             // Construct block-level title preview based on the active theme so header settings affect the block preview

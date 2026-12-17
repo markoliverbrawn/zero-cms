@@ -25,6 +25,12 @@ use Zero\Support\Str;
  */
 class Security {
     /**
+     * Set for the duration of a sanitizeHtml() call that allows plain image url()s in inline
+     * styles (the admin block preview); read by scrubHtmlAttributes().
+     */
+    private static bool $allowStyleImageUrls = false;
+
+    /**
      * Seconds of inactivity (no page render issuing the token, no successful verification) after
      * which a CSRF token expires.
      */
@@ -426,12 +432,36 @@ class Security {
      * execute script, change how the rest of the page resolves URLs, or parse differently in a
      * browser than in libxml (mutation XSS). Attributes are allow-listed too, and URL-bearing
      * attributes may only use SANITIZE_ALLOWED_SCHEMES or be relative.
+     *
+     * $allowStyleImageUrls keeps inline styles whose only url() values are plain http(s) or
+     * site-relative image addresses (e.g. a hero's background). It exists for the admin block
+     * preview, which renders theme templates that set backgrounds inline; leave it off for
+     * user-submitted content, where any url() is refused so markup can't fetch external resources.
      */
-    public static function sanitizeHtml(string $html, bool $highlight = true): string
+    public static function sanitizeHtml(string $html, bool $highlight = true, bool $allowStyleImageUrls = false): string
     {
         if (empty($html)) {
             return '';
         }
+
+        $previousAllowStyleImageUrls = self::$allowStyleImageUrls;
+        self::$allowStyleImageUrls = $allowStyleImageUrls;
+        try {
+            return self::sanitizeHtmlDocument($html, $highlight);
+        } finally {
+            self::$allowStyleImageUrls = $previousAllowStyleImageUrls;
+        }
+    }
+
+    /**
+     * Body of sanitizeHtml(), run with self::$allowStyleImageUrls already set for this call.
+     *
+     * @param string $html Fragment to sanitise.
+     * @param bool $highlight Whether to syntax-highlight code blocks in the result.
+     * @return string Sanitised HTML.
+     */
+    private static function sanitizeHtmlDocument(string $html, bool $highlight): string
+    {
 
         // Disable standard libxml errors to prevent warning output for incomplete HTML tags
         $internalErrors = \libxml_use_internal_errors(true);
@@ -614,6 +644,16 @@ class Security {
             }
 
             if ($keep && $lower === 'style') {
+                if (self::$allowStyleImageUrls) {
+                    // Drop each url() holding a plain http(s) or site-relative address before the
+                    // checks below, so only those survive; any other url() (data:, javascript:,
+                    // protocol-relative, or one that could break out of the quotes) still fails.
+                    $value = (string) \preg_replace(
+                        '#url\(\s*([\'"]?)(?:https?://|/(?!/))[^\'"()\\\\\s<>]*\1\s*\)#i',
+                        'none',
+                        $value
+                    );
+                }
                 // Also refuse fixed, absolute and sticky positioning (content laid over the page,
                 // e.g. a full-page phishing overlay), image-set() and -moz-binding (external
                 // fetches that url() matching misses), and CSS comments (used to split keywords
