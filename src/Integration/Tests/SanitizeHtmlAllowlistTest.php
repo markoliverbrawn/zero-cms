@@ -73,4 +73,23 @@ assert_test($unknown === 'kept text', "Unknown harmless tags are unwrapped and t
 $code = Security::sanitizeHtml('<pre><code class="language-php">echo 1;</code></pre>');
 assert_test(strpos($code, 'block-code-container') !== false && strpos($code, 'language-php') !== false, "Code blocks still reach the syntax highlighter");
 
+// The admin block preview keeps plain image url()s in inline styles (hero backgrounds); every
+// other url() is still refused, and the default mode still refuses them all.
+echo "Testing allowStyleImageUrls keeps only plain image URLs...\n";
+$heroStyle = '<div style="background-image: linear-gradient(to top, #131313 0%, transparent 100%), url(\'/media/variant/abc.jpg?w=1920&amp;s=1\');">x</div>';
+assert_test(stripos(Security::sanitizeHtml($heroStyle), 'style') === false, "By default a style with a local url() is still removed");
+assert_test(strpos(Security::sanitizeHtml($heroStyle, true, allowStyleImageUrls: true), "url('/media/variant/abc.jpg") !== false, "Preview mode keeps a site-relative background url()");
+assert_test(strpos(Security::sanitizeHtml('<div style="--hero-bg-image: url(\'https://cdn.example/a.jpg\')">x</div>', true, allowStyleImageUrls: true), 'https://cdn.example/a.jpg') !== false, "Preview mode keeps an https url() in a custom property");
+foreach ([
+    "background:url(javascript:alert(1))",
+    "background:url('data:image/svg+xml,<svg onload=alert(1)>')",
+    "background:url(//evil.example/x.png)",
+    "background:url('/ok.png') ; behavior: url(x.htc)",
+    "background:url('/a.png'), image-set('/b.png' 1x)",
+    "background:url('/a.png');position:fixed",
+] as $badStyle) {
+    $out = Security::sanitizeHtml('<div style="' . htmlspecialchars($badStyle, ENT_QUOTES) . '">x</div>', true, allowStyleImageUrls: true);
+    assert_test(stripos($out, 'style') === false, "Preview mode still removes: " . $badStyle);
+}
+
 echo "sanitizeHtml allow-list tests completed successfully!\n";
