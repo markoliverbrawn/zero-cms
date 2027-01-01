@@ -73,7 +73,7 @@ hard-to-reverse, or destructive):
 
 2. **Cloud Storage bucket** — "Create a new public GCS bucket for media, or use an existing bucket?"
    - *Create new* → `CREATE_STORAGE_BUCKET=true` (default). `storage.sh` creates a
-     uniform-access bucket and grants `roles/storage.objectViewer` to `allUsers`.
+     uniform-access bucket and grants `roles/storage.legacyObjectReader` to `allUsers` (files can be opened by URL but not listed).
    - *Use existing* → `CREATE_STORAGE_BUCKET=false`, ask for the existing `GCS_BUCKET_NAME`. Note
      that the skip path does *not* touch the existing bucket's IAM policy — mention this so the user
      can confirm public read access is already configured the way they want it.
@@ -188,7 +188,7 @@ default, overridable with `DEPLOY_SETTINGS_FILE`). An env var always wins over t
 | `RUN_SEED` | `false` | **Destructive** — wipes and reseeds all data. Confirm explicitly. |
 | `IMAGE_TAG` | `v1` | Container image tag |
 | `USE_LOCAL_DOCKER` | `true` | Build locally + push, vs. remote Cloud Build |
-| `RUNTIME_SERVICE_ACCOUNT` | *(derived)* | The account Cloud Run runs as, which gets `roles/iam.serviceAccountTokenCreator` on itself for signed URLs. Empty derives the Compute Engine default from the project number (needs the Cloud Resource Manager API). |
+| `RUNTIME_SERVICE_ACCOUNT` | *(derived)* | The account the service and jobs run as. Recommended: a dedicated `<name>@<project>.iam.gserviceaccount.com`, created once by a project owner with `deploy/gcp/runtime-account.sh`, which grants it only its buckets, URL signing and the database. Empty uses the Compute Engine default, which normally has Editor on the project. |
 | `BUILD_SOURCE_RETENTION_DAYS` | `7` | Remote builds only: days to keep uploaded build sources in the staging bucket before a lifecycle rule deletes them. Only set on a bucket with no lifecycle policy. |
 | `CLOUD_RUN_MAX_INSTANCES` / `CLOUD_RUN_MEMORY` / `CLOUD_RUN_CPU` / `CLOUD_RUN_CONCURRENCY` | `10` / `512Mi` / `1` / `80` | Web service sizing. Image-heavy sites may want more memory (e.g. `1Gi`) and lower concurrency (e.g. `20`). |
 | `IMAGE_RENDER_SLOTS` | *(empty → app default 3)* | Max simultaneous image resizes per instance (`src/Support/RenderSlots.php`). Passed to the app only when set. |

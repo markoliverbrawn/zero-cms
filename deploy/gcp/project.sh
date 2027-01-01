@@ -46,8 +46,8 @@ log_success "Service APIs enabled successfully."
 # Private files are served through signed URLs. Without a key file, the app signs them as its own
 # runtime service account via the IAM Credentials signBlob API, which needs
 # roles/iam.serviceAccountTokenCreator on that account itself. Cloud Run runs as the project's
-# Compute Engine default service account (<project-number>-compute@...) unless --service-account is
-# passed (service.sh passes none); set RUNTIME_SERVICE_ACCOUNT to skip looking the number up, which
+# Compute Engine default service account (<project-number>-compute@...) unless service.sh is given
+# RUNTIME_SERVICE_ACCOUNT (see runtime-account.sh, which makes this same grant); set RUNTIME_SERVICE_ACCOUNT to skip looking the number up, which
 # needs the Cloud Resource Manager API (enabled above, but a newly enabled API can take minutes to
 # take effect). Granting needs permission to change that account's IAM policy, which a CI deployer
 # often lacks. Every failure here warns with the command to run once by hand rather than aborting:

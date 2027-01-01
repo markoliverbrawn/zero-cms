@@ -32,6 +32,13 @@ DB_UPDATE_FLAGS=(--set-cloudsql-instances="$CLOUDSQL_CONNECTION_NAME" --clear-se
 DB_CREATE_FLAGS=(--set-cloudsql-instances="$CLOUDSQL_CONNECTION_NAME")
 DB_REQUIRED_APIS=(sqladmin.googleapis.com)
 
+# Lets the runtime service account connect to Cloud SQL (see runtime-account.sh). Cloud SQL has no
+# per-instance policy, so this is a project-level grant.
+db_grant_runtime_access() {
+    grant gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
+      --member="$1" --role="roles/cloudsql.client" --condition=None
+}
+
 db_provision() {
     if [ "$CREATE_CLOUDSQL" != true ]; then
         log_info "CREATE_CLOUDSQL is false. Skipping Cloud SQL provisioning and reusing existing instance ($CLOUDSQL_INSTANCE)."

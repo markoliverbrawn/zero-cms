@@ -38,8 +38,9 @@ export ADMIN_PASS="${ADMIN_PASS:-}"           # Generate randomly or read from p
 export DEPLOYMENT_NAME="${DEPLOYMENT_NAME:-zerocms}"              # Base prefix name for services/jobs
 export IMAGE_TAG="${IMAGE_TAG:-v1}"                         # Deployment revision tag
 export USE_LOCAL_DOCKER="${USE_LOCAL_DOCKER:-true}"         # Build locally with Docker (recommended)
-# The service account Cloud Run runs as. Empty: project.sh derives the Compute Engine default
-# (<project-number>-compute@developer.gserviceaccount.com), which needs the project number.
+# The service account Cloud Run runs as. Recommended: a dedicated one with access only to what the
+# app uses, created once by runtime-account.sh. Empty: Cloud Run uses the Compute Engine default
+# (<project-number>-compute@developer.gserviceaccount.com), which normally has Editor on the project.
 export RUNTIME_SERVICE_ACCOUNT="${RUNTIME_SERVICE_ACCOUNT:-}"
 # Remote builds (USE_LOCAL_DOCKER=false) upload the whole project source to a staging bucket on
 # every run. Uploads older than this many days are deleted (a lifecycle rule service.sh sets).
@@ -230,6 +231,8 @@ fi
 #   DB_CREATE_FLAGS   array of extra flags for `gcloud run jobs create`
 #   DB_REQUIRED_APIS  array of extra service APIs project.sh must enable
 #   db_provision      function that database.sh calls to create/verify the database
+#   db_grant_runtime_access MEMBER
+#                     function that runtime-account.sh calls to give the runtime account access
 DB_OPTION_FILE="$GCP_TOOLKIT_DIR/db/$DB_PROVIDER.sh"
 if [ ! -f "$DB_OPTION_FILE" ]; then
     log_error "Unknown DB_PROVIDER '$DB_PROVIDER' -- no $DB_OPTION_FILE. Available: $(ls "$GCP_TOOLKIT_DIR/db" | sed 's/\.sh$//' | tr '\n' ' ')"

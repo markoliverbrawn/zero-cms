@@ -175,6 +175,15 @@ log_info "----------------------------------------------------------------"
 # timeout to that same 900s means a killed request's job becomes reclaimable immediately rather
 # than needing to wait out an extra window on top.
 
+# The account the service and jobs run as. Passed only when configured: without the flag Cloud Run
+# keeps an existing service's account, and gives a new one the Compute Engine default.
+RUNTIME_ACCOUNT_FLAGS=()
+if [ -n "$RUNTIME_SERVICE_ACCOUNT" ]; then
+    RUNTIME_ACCOUNT_FLAGS=(--service-account="$RUNTIME_SERVICE_ACCOUNT")
+else
+    log_warn "RUNTIME_SERVICE_ACCOUNT is not set, so the site may run as the Compute Engine default account, which normally has Editor on the whole project. See deploy/gcp/runtime-account.sh."
+fi
+
 gcloud run deploy "$SERVICE_NAME" \
   --image "$IMAGE_NAME" \
   --min-instances=0 \
@@ -183,6 +192,7 @@ gcloud run deploy "$SERVICE_NAME" \
   --cpu="$CLOUD_RUN_CPU" \
   --concurrency="$CLOUD_RUN_CONCURRENCY" \
   --timeout=900 \
+  "${RUNTIME_ACCOUNT_FLAGS[@]}" \
   "${DB_UPDATE_FLAGS[@]}" \
   --set-env-vars="$APP_ENV_VARS" \
   --region="$GCP_REGION" \
@@ -220,6 +230,7 @@ run_job() {
           --image "$IMAGE_NAME" \
           --command="php" \
           --args="$script" \
+          "${RUNTIME_ACCOUNT_FLAGS[@]}" \
           "${DB_UPDATE_FLAGS[@]}" \
           --set-env-vars="$JOB_ENV_VARS" \
           --region="$GCP_REGION"
@@ -229,6 +240,7 @@ run_job() {
           --image "$IMAGE_NAME" \
           --command="php" \
           --args="$script" \
+          "${RUNTIME_ACCOUNT_FLAGS[@]}" \
           "${DB_CREATE_FLAGS[@]}" \
           --set-env-vars="$JOB_ENV_VARS" \
           --region="$GCP_REGION"

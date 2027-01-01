@@ -13,7 +13,8 @@
 #                            Treat as a secret: set it in CI or the environment, not the
 #                            committed settings file.
 #   AIVEN_CA_SECRET          Secret Manager secret holding the Aiven project CA (ca.pem),
-#                            readable by the Cloud Run runtime service account. Default aiven-ca.
+#                            readable by the Cloud Run runtime service account (runtime-account.sh
+#                            grants a dedicated one access). Default aiven-ca.
 #                              gcloud secrets create aiven-ca --replication-policy=automatic --data-file=ca.pem
 #                              gcloud secrets add-iam-policy-binding aiven-ca \
 #                                --member="serviceAccount:PROJECT_NUMBER-compute@developer.gserviceaccount.com" \
@@ -64,6 +65,12 @@ export DB_ENV_VARS="DB_SOCKET=,DB_HOST=$AIVEN_DB_HOST,DB_PORT=$AIVEN_DB_PORT,DB_
 DB_UPDATE_FLAGS=(--clear-cloudsql-instances --set-secrets="$AIVEN_CA_MOUNT_PATH=$AIVEN_CA_SECRET:latest")
 DB_CREATE_FLAGS=(--set-secrets="$AIVEN_CA_MOUNT_PATH=$AIVEN_CA_SECRET:latest")
 DB_REQUIRED_APIS=(secretmanager.googleapis.com)
+
+# Lets the runtime service account read the CA certificate (see runtime-account.sh).
+db_grant_runtime_access() {
+    grant gcloud secrets add-iam-policy-binding "$AIVEN_CA_SECRET" --project="$GCP_PROJECT_ID" \
+      --member="$1" --role="roles/secretmanager.secretAccessor"
+}
 
 db_provision() {
     log_info "DB_PROVIDER=aiven: the database is provisioned in the Aiven console, not by this toolkit."

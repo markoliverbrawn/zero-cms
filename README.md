@@ -392,6 +392,8 @@ export RUN_SEED=false                       # DESTRUCTIVE -- wipes all data and 
 `domains.sh` in order (the last step is a no-op unless `DOMAIN_MAPPINGS` is set); every step is
 idempotent, so re-running the whole pipeline against an existing deployment updates it in place. To
 ship a code-only change without touching infrastructure, run `./deploy/gcp/service.sh` alone.
+Set `RUNTIME_SERVICE_ACCOUNT` and run `./deploy/gcp/runtime-account.sh` once, as a project owner, to
+run the site as its own limited account instead of the Compute Engine default (see its header).
 `DB_PROVIDER` picks the database option under `deploy/gcp/db/` (`cloudsql`, the default, or
 `aiven`). Settings can also live in a `.deploy/gcp.env` file of `KEY=value` lines (env vars win).
 Generated credentials/tokens (`DB_PASS`, `ADMIN_PASS`, `QUEUE_TRIGGER_TOKEN`,
