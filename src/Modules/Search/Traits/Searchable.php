@@ -23,7 +23,8 @@ trait Searchable
 {
     /**
      * Recursively traverses any arbitrary block array structure to extract indexable strings,
-     * while explicitly skipping structural configuration, routing, and media keys.
+     * while explicitly skipping structural configuration, routing, and media keys, and private
+     * settings (a form's recipient address): the index feeds the public search page.
      *
      * @param array $array Raw block array data
      * @return array Array of cleaned text parts
@@ -34,7 +35,7 @@ trait Searchable
         $metaBlacklist = [
             'background', 'background_color', 'color', 'controller', 'css_class',
             'font', 'id', 'image', 'image_id', 'layout', 'link', 'logo', 'media_id',
-            'path', 'size', 'status', 'style', 'theme', 'type', 'url', 'view'
+            'path', 'recipient_email', 'size', 'status', 'style', 'theme', 'type', 'url', 'view'
         ];
 
         foreach ($array as $key => $value) {

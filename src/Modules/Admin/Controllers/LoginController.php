@@ -101,14 +101,11 @@ class LoginController implements Controller
                 exit;
             }
 
+            // The same message whatever failed: a different one for an account without a back-office
+            // role would confirm the password was right. The reason is in the audit log.
             $error = 'Invalid credentials';
-            if ($failReason === 'unauthorized_role') {
-                $error = 'Unauthorized administrative role';
-            }
 
-            Logger::log(null, 'login_failed', 'user', null, [
-                'username' => $user,
-                'ip_address' => Security::getClientIp(),
+            Logger::log(null, 'login_failed', 'user', null, Security::throttleMeta($user) + [
                 'fail_reason' => $failReason,
                 'password_length' => \strlen($pass)
             ]);

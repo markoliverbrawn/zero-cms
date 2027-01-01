@@ -115,6 +115,13 @@ final class TestRequest
     private bool $captureEmails = false;
 
     /**
+     * audit_logs rows to create in the child (which truncates that table on connect).
+     *
+     * @var array<int, array<string, mixed>>
+     */
+    private array $auditLogs = [];
+
+    /**
      * password_resets rows to create in the child (which truncates that table on connect).
      *
      * @var array<int, array<string, mixed>>
@@ -230,6 +237,21 @@ final class TestRequest
     {
         $this->user = $attributes;
         $this->authenticateUser = true;
+
+        return $this;
+    }
+
+    /**
+     * Declare an audit_logs row to create before the request runs, e.g. earlier failed attempts
+     * that a rate limit counts. Recognised attributes: action (required), meta (array), site_id
+     * (defaults to the request's tenant), created_at (defaults to now).
+     *
+     * @param array<string, mixed> $attributes Column values for the row.
+     * @return self
+     */
+    public function withAuditLog(array $attributes): self
+    {
+        $this->auditLogs[] = $attributes;
 
         return $this;
     }
@@ -394,6 +416,19 @@ final class TestRequest
 
         foreach ($specification['accounts'] as $accountAttributes) {
             self::insertUser($accountAttributes, $siteId);
+        }
+
+        foreach ($specification['audit_logs'] as $log) {
+            DB::query(
+                'INSERT INTO audit_logs (id, site_id, action, meta, created_at) VALUES (?, ?, ?, ?, ?)',
+                [
+                    Security::uuidv7(),
+                    \array_key_exists('site_id', $log) ? $log['site_id'] : $siteId,
+                    $log['action'],
+                    \json_encode($log['meta'] ?? []),
+                    $log['created_at'] ?? \gmdate('Y-m-d H:i:s'),
+                ]
+            );
         }
 
         foreach ($specification['password_resets'] as $reset) {
@@ -788,7 +823,7 @@ final class TestRequest
      * Freeze the fluent state into the plain data structure handed to the child process, resolving
      * the tenant domain and the Host header the request will be resolved against.
      *
-     * @return array{method: string, uri: string, server: array<string, string>, query: array<string, mixed>, body: array<string, mixed>, site: array<string, mixed>|null, media: array<int, array<string, mixed>>, pages: array<int, array{attributes: array<string, mixed>, homepage: bool}>, user: array<string, mixed>|null, accounts: array<int, array<string, mixed>>, authenticate: bool, csrf: string|null, capture_emails: bool, password_resets: array<int, array<string, mixed>>, routes: array<string, string>}
+     * @return array{method: string, uri: string, server: array<string, string>, query: array<string, mixed>, body: array<string, mixed>, site: array<string, mixed>|null, media: array<int, array<string, mixed>>, pages: array<int, array{attributes: array<string, mixed>, homepage: bool}>, user: array<string, mixed>|null, accounts: array<int, array<string, mixed>>, authenticate: bool, csrf: string|null, capture_emails: bool, audit_logs: array<int, array<string, mixed>>, password_resets: array<int, array<string, mixed>>, routes: array<string, string>}
      */
     private function specification(): array
     {
@@ -829,6 +864,7 @@ final class TestRequest
             'authenticate' => $this->authenticateUser,
             'csrf' => $this->csrf ? \bin2hex(\random_bytes(16)) : null,
             'capture_emails' => $this->captureEmails,
+            'audit_logs' => $this->auditLogs,
             'password_resets' => $this->passwordResets,
             'routes' => $this->routes,
         ];

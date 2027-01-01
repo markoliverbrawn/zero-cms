@@ -249,6 +249,9 @@ class Security {
             'frontend_password_reset_request',
         ],
         'registration' => ['registration_failed'],
+        'password_change' => ['password_change_failed'],
+        // Counted per site by AiApiController; listed here so a site purge can't reset its quota.
+        'ai_summary' => ['ai_summary_requested'],
         'demo_creation' => ['demo_creation_failed', 'demo_creation_success'],
     ];
 
@@ -275,16 +278,21 @@ class Security {
 
     /**
      * Check whether authentication attempts are exceeded. Two counters apply:
-     * - per client IP, blocking at $maxAttempts (one source trying many passwords or usernames);
-     * - per identifier from any IP, blocking at $maxAttempts for resets/registration but at four
-     *   times that for login, so a stranger can't lock a known account out with five bad guesses.
+     * - per client network (see ipBucket()), blocking at $maxAttempts (one source trying many
+     *   passwords or usernames);
+     * - per account from any IP (see throttleId()), blocking at $maxAttempts, but at four times
+     *   that for login, so a stranger can't lock a known account out with five bad guesses.
+     *
+     * Password resets use only the first counter here: blocking by username would let a stranger
+     * stop a known user from resetting. canSendResetEmail() limits the emails per account instead.
      *
      * Soft-deleted rows still count: a site admin can soft-delete audit rows through the model
      * API, and that must not reset a lockout on a global (super_admin) account.
      */
     public static function checkAuthRateLimit(string $action, string $identifier, int $maxAttempts = 5, int $decaySeconds = 900): bool
     {
-        $ip = self::getClientIp();
+        $ipBucket = self::ipBucket(self::getClientIp());
+        $throttleId = self::throttleId($identifier);
         $timeWindow = \gmdate('Y-m-d H:i:s', \time() - $decaySeconds);
 
         $failedActions = self::AUTH_THROTTLE_ACTIONS[$action] ?? [];
@@ -306,18 +314,121 @@ class Security {
         foreach ($logs as $log) {
             $meta = \json_decode($log['meta'] ?? '{}', true);
             $metaIp = \is_array($meta) ? (string) ($meta['ip_address'] ?? '') : '';
-            $metaUser = \is_array($meta) ? (string) ($meta['username'] ?? '') : '';
 
-            if ($metaIp !== '' && $metaIp === $ip) {
+            if ($metaIp !== '' && self::ipBucket($metaIp) === $ipBucket) {
                 $ipAttempts++;
             }
-            if ($metaUser !== '' && \strtolower($metaUser) === \strtolower($identifier)) {
+            if (\is_array($meta) && self::metaMatchesAccount($meta, $identifier, $throttleId)) {
                 $identifierAttempts++;
             }
         }
 
+        if ($action === 'password_reset') {
+            return $ipAttempts < $maxAttempts;
+        }
+
         $identifierLimit = $action === 'login' ? $maxAttempts * 4 : $maxAttempts;
         return $ipAttempts < $maxAttempts && $identifierAttempts < $identifierLimit;
+    }
+
+    /**
+     * Whether another password reset email may go to this account: at most $maxEmails per
+     * $decaySeconds, from any IP. Callers must answer exactly as they do for an unknown username,
+     * so the limit reveals nothing; links already sent stay valid.
+     *
+     * @param string $username Submitted username.
+     * @param int $maxEmails Emails allowed per window.
+     * @param int $decaySeconds Window length in seconds.
+     * @return bool
+     */
+    public static function canSendResetEmail(string $username, int $maxEmails = 5, int $decaySeconds = 900): bool
+    {
+        $throttleId = self::throttleId($username);
+        $logs = DB::query(
+            "SELECT meta FROM audit_logs
+             WHERE action IN ('password_reset_request', 'frontend_password_reset_request') AND created_at >= ?",
+            [\gmdate('Y-m-d H:i:s', \time() - $decaySeconds)]
+        )->fetchAll();
+
+        $sent = 0;
+        foreach ($logs as $log) {
+            $meta = \json_decode($log['meta'] ?? '{}', true);
+            if (\is_array($meta) && self::metaMatchesAccount($meta, $username, $throttleId)) {
+                $sent++;
+            }
+        }
+
+        return $sent < $maxEmails;
+    }
+
+    /**
+     * The network an address is throttled as: IPv4 addresses individually, IPv6 by /64. One IPv6
+     * customer normally controls a whole /64, so counting single addresses would give every
+     * request a fresh allowance.
+     *
+     * @param string $ip Client address.
+     * @return string Bucket key; the input unchanged when it isn't an IP address.
+     */
+    public static function ipBucket(string $ip): string
+    {
+        $packed = self::isValidIp($ip) ? \inet_pton($ip) : false;
+        if ($packed === false || \strlen($packed) !== 16) {
+            return $ip;
+        }
+        if (\str_starts_with($packed, \str_repeat("\0", 10) . "\xff\xff")) {
+            return (string) \inet_ntop(\substr($packed, 12)); // IPv4-mapped (::ffff:a.b.c.d)
+        }
+
+        return \inet_ntop(\substr($packed, 0, 8) . \str_repeat("\0", 8)) . '/64';
+    }
+
+    /**
+     * Whether an audit row's meta belongs to the given account. Rows without a throttle_id (logged
+     * before it existed) fall back to comparing the username text.
+     *
+     * @param array<string, mixed> $meta Decoded audit meta.
+     * @param string $identifier Submitted username.
+     * @param string $throttleId throttleId() of that username.
+     * @return bool
+     */
+    private static function metaMatchesAccount(array $meta, string $identifier, string $throttleId): bool
+    {
+        if (isset($meta['throttle_id'])) {
+            return (string) $meta['throttle_id'] === $throttleId;
+        }
+        $username = (string) ($meta['username'] ?? '');
+
+        return $username !== '' && \strtolower($username) === \strtolower($identifier);
+    }
+
+    /**
+     * The key a username's attempts are counted under: the account MySQL resolves it to, if any.
+     * MySQL's collation ignores accents and zero-width characters, so many different strings sign
+     * in to one account; counting the submitted text would give each spelling its own allowance.
+     *
+     * @param string $username Submitted username.
+     * @return string
+     */
+    public static function throttleId(string $username): string
+    {
+        $userId = $username === '' ? false : DB::query('SELECT id FROM users WHERE username = ? LIMIT 1', [$username])->fetchColumn();
+
+        return $userId !== false && $userId !== null ? 'user:' . $userId : 'name:' . \strtolower($username);
+    }
+
+    /**
+     * Audit meta for an attempt that checkAuthRateLimit() should count.
+     *
+     * @param string $username Submitted username.
+     * @return array{username: string, throttle_id: string, ip_address: string}
+     */
+    public static function throttleMeta(string $username): array
+    {
+        return [
+            'username' => $username,
+            'throttle_id' => self::throttleId($username),
+            'ip_address' => self::getClientIp(),
+        ];
     }
 
     /**
@@ -401,7 +512,7 @@ class Security {
      */
     public static function rateLimit(string $key, int $limitSeconds): bool
     {
-        $bucket = \hash('sha256', $key . '|' . self::getClientIp() . '|' . (string) App::getCurrentSiteId());
+        $bucket = \hash('sha256', $key . '|' . self::ipBucket(self::getClientIp()) . '|' . (string) App::getCurrentSiteId());
         $now = \time();
 
         try {

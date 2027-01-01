@@ -86,6 +86,9 @@ class ModelApiController extends AdminApiControllerBase
             $this->respond(['success' => false, 'error' => 'Invalid model Name'], 400);
         }
 
+        // Same permission as the delete this previews.
+        App::requirePermission(App::permissionForModel($modelName) ?? 'content.edit');
+
         $record = $model::findInCurrentSite($id);
         if (!$record && \method_exists($model, 'findTrashed')) {
             $record = $model::findInCurrentSite($id, true);
@@ -200,6 +203,11 @@ class ModelApiController extends AdminApiControllerBase
                     ]);
                 }
                 $this->respond(['success' => true]);
+            } catch (\PDOException $e) {
+                // Database errors carry SQL and schema details, so they go to the log only. Other
+                // exceptions are the models' own messages (e.g. "cannot delete the homepage").
+                \error_log("ModelApiController: deleting {$modelName} {$id} failed: " . $e->getMessage());
+                $this->respond(['success' => false, 'error' => 'Could not delete this record. Please try again later.'], 500);
             } catch (\Exception $e) {
                 $this->respond(['success' => false, 'error' => $e->getMessage()], 500);
             }

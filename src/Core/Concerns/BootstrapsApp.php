@@ -103,6 +103,19 @@ trait BootstrapsApp
         // relying solely on that setter's own copy of this same wiring.
         Emailer::setForceRecipient(self::$currentSite->email_override ?? null);
 
+        // Enforce strict multi-tenant site isolation for active sessions. Done before the
+        // homepage is resolved, so another tenant's admin session can't reveal a draft one.
+        if (self::$currentUser !== null) {
+            $userRole = self::$currentUser->role;
+            $userSiteId = self::$currentUser->site_id;
+            $currentSiteId = self::$currentSite ? (self::$currentSite->id ?? '') : '';
+
+            if (!($userRole === 'super_admin' || $userSiteId === $currentSiteId)) {
+                self::logoutUser();
+                self::$currentUser = null;
+            }
+        }
+
         // Pre-load the active site's homepage page record dynamically during app bootstrapping
         if (self::$currentSite !== null) {
             $siteId = self::$currentSite->id ?? '';
@@ -112,7 +125,8 @@ trait BootstrapsApp
             // homepage fallbacks go through Page::find()/where() (which apply no status filter
             // at all), so a draft page picked by any of them would otherwise render unfiltered
             // at "/" for anonymous visitors regardless of its published state.
-            $isAdmin = isset($_SESSION['user_id']);
+            // Back-office users only: a signed-in shop member is still a guest for this purpose.
+            $isAdmin = self::$currentUser !== null && self::authorize('backoffice.access');
             $isVisibleHomepage = function ($page) use ($isAdmin) {
                 return $page !== null && ($isAdmin || ($page->status ?? null) === 'published');
             };
@@ -163,18 +177,6 @@ trait BootstrapsApp
             }
             
             self::$currentHomepage = $homePage;
-        }
-
-        // Enforce strict multi-tenant site isolation for active sessions
-        if (self::$currentUser !== null) {
-            $userRole = self::$currentUser->role;
-            $userSiteId = self::$currentUser->site_id;
-            $currentSiteId = self::$currentSite ? (self::$currentSite->id ?? '') : '';
-
-            if (!($userRole === 'super_admin' || $userSiteId === $currentSiteId)) {
-                self::logoutUser();
-                self::$currentUser = null;
-            }
         }
     }
 

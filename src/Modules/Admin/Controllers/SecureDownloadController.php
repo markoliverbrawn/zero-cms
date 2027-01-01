@@ -61,7 +61,8 @@ class SecureDownloadController implements Controller
                     exit;
                 } catch (\Exception $e) {
                     \http_response_code(500);
-                    echo "Secure redirection failed: " . $e->getMessage();
+                    \error_log('SecureDownloadController: signed URL failed: ' . $e->getMessage());
+                    echo "The file could not be opened. Please try again later.";
                     exit;
                 }
             }

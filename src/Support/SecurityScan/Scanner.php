@@ -18,6 +18,7 @@ use Zero\Support\SecurityScan\Rules\HostHeaderLinkRule;
 use Zero\Support\SecurityScan\Rules\ObjectInjectionRule;
 use Zero\Support\SecurityScan\Rules\SqlInterpolationRule;
 use Zero\Support\SecurityScan\Rules\TimingCompareRule;
+use Zero\Support\SecurityScan\Rules\TlsVerificationRule;
 use Zero\Support\SecurityScan\Rules\UnauthenticatedRouteRule;
 use Zero\Support\SecurityScan\Rules\UnescapedOutputRule;
 use Zero\Support\SecurityScan\Rules\UnscopedLookupRule;
@@ -56,6 +57,7 @@ final class Scanner
             new SqlInterpolationRule(),
             new TimingCompareRule(),
             new ObjectInjectionRule(),
+            new TlsVerificationRule(),
         ];
         $this->projectRules = $projectRules ?? [new UnauthenticatedRouteRule()];
     }

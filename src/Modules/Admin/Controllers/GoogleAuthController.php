@@ -36,9 +36,7 @@ class GoogleAuthController implements Controller
     public function handle($param)
     {
         // 1. Ensure PHP session is active
-        if (\session_status() === PHP_SESSION_NONE) {
-            \session_start();
-        }
+        App::ensureSession();
 
         $code = $_GET['code'] ?? '';
         $state = $_GET['state'] ?? '';
@@ -74,6 +72,8 @@ class GoogleAuthController implements Controller
             // 3. Exchange temporary auth code for access token via native PHP curl POST
             $ch = \curl_init('https://oauth2.googleapis.com/token');
             \curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            \curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+            \curl_setopt($ch, CURLOPT_TIMEOUT, 15);
             \curl_setopt($ch, CURLOPT_POST, true);
             \curl_setopt($ch, CURLOPT_POSTFIELDS, \http_build_query([
                 'code'          => $code,
@@ -106,6 +106,8 @@ class GoogleAuthController implements Controller
             // 4. Fetch the authenticated user profile using the access token via GET request
             $ch = \curl_init('https://www.googleapis.com/oauth2/v3/userinfo');
             \curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            \curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
+            \curl_setopt($ch, CURLOPT_TIMEOUT, 15);
             \curl_setopt($ch, CURLOPT_HTTPHEADER, [
                 'Authorization: Bearer ' . $accessToken
             ]);

@@ -142,6 +142,18 @@ class User implements Model
     }
 
     /**
+     * Cancel the account's pending password reset links, so one requested before a password or
+     * email change can't be used after it.
+     *
+     * @param string $userId Account whose reset links are cancelled.
+     * @return void
+     */
+    public static function revokePasswordResets(string $userId): void
+    {
+        DB::query('DELETE FROM password_resets WHERE user_id = ?', [$userId]);
+    }
+
+    /**
      * Invalidate every session that signed in to the account before now. Sessions aren't stored
      * per user, so this works through password_changed_at, which bootstrapFetchSiteAndUser()
      * compares with each session's sign-in time.
@@ -178,10 +190,11 @@ class User implements Model
         }
 
         // Read before saving: the identity-mapped instance may already carry the new hash.
-        $storedHash = empty($this->id) ? null : DB::query(
-            "SELECT password_hash FROM users WHERE id = ?",
+        $stored = empty($this->id) ? false : DB::query(
+            "SELECT email, password_hash FROM users WHERE id = ?",
             [$this->id]
-        )->fetchColumn();
+        )->fetch();
+        $storedHash = $stored['password_hash'] ?? null;
 
         $result = $this->traitSave();
 
@@ -189,6 +202,10 @@ class User implements Model
         // existing sessions, the same as the change-password and reset flows.
         if (\is_string($storedHash) && $this->password_hash !== null && !\hash_equals($storedHash, (string) $this->password_hash)) {
             self::revokeSessions((string) $this->id);
+            self::revokePasswordResets((string) $this->id);
+        } elseif (\is_array($stored) && (string) $this->email !== (string) $stored['email']) {
+            // Links already sent went to the old address.
+            self::revokePasswordResets((string) $this->id);
         }
 
         return $result;

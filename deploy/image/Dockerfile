@@ -18,7 +18,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Use the production php.ini configuration
-RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
+    && echo 'expose_php = Off' > "$PHP_INI_DIR/conf.d/zero-security.ini" # no X-Powered-By version header
 
 # Enable Apache mod_rewrite, and mod_headers so the security headers in public/.htaccess and
 # public/storage/.htaccess (nosniff, and the locked-down CSP on uploaded SVGs) actually apply.

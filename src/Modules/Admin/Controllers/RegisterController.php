@@ -96,11 +96,9 @@ class RegisterController implements Controller
                 }
             }
 
-            Logger::log(null, 'registration_failed', 'user', null, [
-                'username' => $username,
+            Logger::log(null, 'registration_failed', 'user', null, Security::throttleMeta($username) + [
                 'email' => $email,
                 'error' => $error ?? '',
-                'ip_address' => Security::getClientIp(),
             ]);
             App::render('register', ['error' => $error ?? '']);
             exit;

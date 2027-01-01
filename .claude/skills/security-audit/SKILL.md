@@ -40,6 +40,7 @@ Run `bin/security-scan`, the CI gate. It tokenises the code and has rules for th
 | `sql-interpolation` | variables in `DB::query()` SQL text |
 | `timing-compare` | secrets compared with `==`/`===` instead of `hash_equals()` |
 | `object-injection` | `unserialize()` without `allowed_classes` |
+| `tls-verification` | cURL, stream or PDO options that turn off certificate checks |
 
 - Core: `bin/security-scan src`
 - Sub-project: `vendor/bin/security-scan src` (core ships it as a Composer bin). A sub-project adopting the scan for the first time can park existing findings with `--write-baseline=security-scan-baseline.json` and run with `--baseline=...` until they're reviewed.

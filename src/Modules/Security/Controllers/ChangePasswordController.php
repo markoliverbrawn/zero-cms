@@ -14,6 +14,7 @@ namespace Zero\Modules\Security\Controllers;
 use Zero\Core\App;
 use Zero\Database\DB;
 use Zero\Interfaces\Controller;
+use Zero\Models\User;
 use Zero\Support\Logger;
 use Zero\Support\Security;
 
@@ -55,12 +56,12 @@ class ChangePasswordController implements Controller
 
             // The current password is required even on a forced change: a session alone (stolen,
             // or left open) must not be enough to take the account over.
-            if (!Security::verifyPassword($current, $user->password_hash ?? null)) {
+            // Limited like a login, or a stolen session could be used to guess the password.
+            if (!Security::checkAuthRateLimit('password_change', (string) $user->username)) {
+                $error = 'Too many incorrect attempts. Please try again in 15 minutes.';
+            } elseif (!Security::verifyPassword($current, $user->password_hash ?? null)) {
                 $error = 'Your current password is incorrect.';
-                Logger::log($userId, 'password_change_failed', 'user', $userId, [
-                    'username' => $user->username,
-                    'ip_address' => Security::getClientIp()
-                ]);
+                Logger::log($userId, 'password_change_failed', 'user', $userId, Security::throttleMeta((string) $user->username));
             } elseif ($password !== $confirm) {
                 $error = 'Passwords do not match. Please re-type and try again.';
             } elseif ($policyError !== null) {
@@ -72,6 +73,7 @@ class ChangePasswordController implements Controller
                 // password_changed_at signs out the account's other sessions (see
                 // bootstrapFetchSiteAndUser()); this one is signed out just below.
                 DB::query("UPDATE users SET password_hash = ?, password_changed_at = ? WHERE id = ?", [$newHash, \gmdate('Y-m-d H:i:s'), $userId]);
+                User::revokePasswordResets((string) $userId);
                 
                 // Log security audit trail
                 Logger::log($userId, 'force_change_password', 'user', $userId, [

@@ -52,6 +52,15 @@ assert_test(!$has($scan(['src/Views/themes/x/post.php' => $fixed]), 'dynamic-php
 assert_test(!$has($scan(['src/A.php' => "<?php \$f = \$dir . '/layout.php'; if (\$x === 'Seeder.php') {}"]), 'dynamic-php-path'), "Base-directory variables and standalone literals are not reported");
 assert_test(!$has($scan(['src/A.php' => "<?php foreach (self::BLOCK_TYPES as \$type => \$c) { \$p = __DIR__ . '/' . \$type . '.php'; }"]), 'dynamic-php-path'), "A variable iterated from a class constant is trusted");
 
+// ---------------------------------------------------------------- tls-verification (2027-01-01 M2)
+echo "Testing tls-verification...\n";
+assert_test($has($scan(['src/A.php' => "<?php \\curl_setopt(\$ch, CURLOPT_SSL_VERIFYPEER, false);"]), 'tls-verification'), "Turning off cURL peer verification is reported");
+assert_test($has($scan(['src/A.php' => "<?php curl_setopt_array(\$ch, [\\CURLOPT_SSL_VERIFYHOST => 0]);"]), 'tls-verification'), "Turning off cURL host verification in an options array is reported");
+assert_test($has($scan(['src/A.php' => "<?php \$o = ['ssl' => ['verify_peer' => false]];"]), 'tls-verification'), "A stream context without peer verification is reported");
+assert_test(!$has($scan(['src/A.php' => "<?php curl_setopt(\$ch, CURLOPT_SSL_VERIFYPEER, true); curl_setopt(\$ch, CURLOPT_SSL_VERIFYHOST, 2);"]), 'tls-verification'), "Verification left on is not reported");
+$gemini = (string) \file_get_contents(APPLICATION_ROOT . '/src/Services/Ai/Providers/GeminiProvider.php');
+assert_test(!$has($scan(['src/G.php' => $gemini]), 'tls-verification') && !\str_contains($gemini, '?key='), "The Gemini client verifies TLS and keeps its key out of the URL");
+
 // ---------------------------------------------------------------- dynamic-class (#17 Page.controller)
 echo "Testing dynamic-class...\n";
 $vulnerable = <<<'PHP'
