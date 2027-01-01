@@ -29,13 +29,24 @@ else
         log_success "GCS bucket created successfully."
     fi
 
-    # Enforce public read access (Storage Object Viewer) on the GCS bucket so browsers can load
-    # assets. This grant covers every object in the bucket -- IAM Conditions can't narrow a grant to
-    # allUsers -- which is why private files live in the separate bucket below, never in this one.
+    # Let anyone open a file by its URL, so browsers can load assets, but not list the bucket:
+    # listing (which roles/storage.objectViewer also allows) would reveal every tenant's files,
+    # including ones not linked anywhere yet. This grant covers every object in the bucket -- IAM
+    # Conditions can't narrow a grant to allUsers -- which is why private files live in the separate
+    # bucket below, never in this one.
     log_info "Enforcing public read-only IAM binding on bucket gs://$GCS_BUCKET_NAME..."
     gcloud storage buckets add-iam-policy-binding "gs://$GCS_BUCKET_NAME" \
       --member="allUsers" \
-      --role="roles/storage.objectViewer" --quiet
+      --role="roles/storage.legacyObjectReader" --quiet
+    # Buckets set up by earlier versions of this script. Removed after the grant above, so files
+    # stay readable throughout.
+    if gcloud storage buckets get-iam-policy "gs://$GCS_BUCKET_NAME" --format=json \
+         | tr -d ' \n' | grep -q '"allUsers"[^]]*\],"role":"roles/storage.objectViewer"'; then
+        log_info "Removing public listing from gs://$GCS_BUCKET_NAME..."
+        gcloud storage buckets remove-iam-policy-binding "gs://$GCS_BUCKET_NAME" \
+          --member="allUsers" \
+          --role="roles/storage.objectViewer" --quiet
+    fi
     log_success "GCS bucket configured as a public asset CDN successfully."
 fi
 
