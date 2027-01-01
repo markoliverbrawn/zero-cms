@@ -60,6 +60,12 @@ class ForgotController implements Controller
                 $user = false;
             }
 
+            // Too many emails to this account already: answer as for an unknown username. Earlier
+            // links still work, so a stranger can't use this to stop someone resetting.
+            if ($user && !Security::canSendResetEmail($username)) {
+                $user = false;
+            }
+
             if ($user && !empty($user['email'])) {
                 $expiryMinutes = $site ? (int)$site->getModuleSetting('admin', 'password_reset_expiry_minutes', 60) : 60;
 
@@ -76,7 +82,7 @@ class ForgotController implements Controller
                     $expires
                 ]);
                 
-                Logger::log($user['id'], 'password_reset_request', 'user', $user['id'], ['username' => $username, 'ip_address' => Security::getClientIp()]);
+                Logger::log($user['id'], 'password_reset_request', 'user', $user['id'], Security::throttleMeta($username));
                 
                 // Built on the site's stored domain, never the request's Host/X-Forwarded-Host.
                 $link = $site->absoluteUrl('/admin/reset?token=' . $token);
@@ -98,10 +104,7 @@ class ForgotController implements Controller
                 }
             } else {
                 // Log failed attempt to trigger rate limiting and prevent brute-force requests
-                Logger::log(null, 'password_reset_request_failed', 'user', null, [
-                    'username' => $username,
-                    'ip_address' => Security::getClientIp()
-                ]);
+                Logger::log(null, 'password_reset_request_failed', 'user', null, Security::throttleMeta($username));
                 // Introduce simulated timing delay to match successful path
                 \usleep(250000); // 250ms
             }

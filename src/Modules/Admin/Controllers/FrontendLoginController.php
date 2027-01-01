@@ -67,7 +67,7 @@ class FrontendLoginController implements Controller
             }
 
             $error = 'Invalid credentials';
-            Logger::log(null, 'frontend_login_failed', 'user', null, ['username' => $user, 'ip_address' => Security::getClientIp()]);
+            Logger::log(null, 'frontend_login_failed', 'user', null, Security::throttleMeta($user));
             
             // SECURITY REMEDIATION: Throttle brute force dictionary attempts
             \sleep(1);

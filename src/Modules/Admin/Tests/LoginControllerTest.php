@@ -80,8 +80,8 @@ assert_test(
     "Wrong password is refused with the same generic message as an unknown user"
 );
 
-// 5. A role outside the administrative set is refused with its own distinct message, even when the
-//    password is correct.
+// 5. A role outside the administrative set is refused with the same generic message even when the
+//    password is correct, so the page never confirms a password.
 echo "Testing POST /admin/login with a non-administrative role...\n";
 
 $badRoleResponse = TestRequest::post('/admin/login', [
@@ -98,8 +98,9 @@ $badRoleResponse = TestRequest::post('/admin/login', [
     ->send();
 
 assert_test(
-    stripos($badRoleResponse['stdout'], 'Unauthorized administrative role') !== false,
-    "A non-administrative role is refused with the unauthorized-role message"
+    stripos($badRoleResponse['stdout'], 'Invalid credentials') !== false
+        && stripos($badRoleResponse['stdout'], 'Unauthorized administrative role') === false,
+    "A non-administrative role is refused with the same message as a wrong password"
 );
 
 // 6. Valid credentials for an administrative role -> redirect to the dashboard rather than a

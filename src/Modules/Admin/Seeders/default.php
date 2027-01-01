@@ -34,7 +34,6 @@ return [
             'email' => 'admin@example.com',
             'password_hash' => '$2y$10$2tdsRK0UD/QvrVPFoz1WZOtodh33dRR1jfRzQbkDDpUuBfHZJPzhC',
             'role' => 'super_admin',
-            'api_token' => 'super-admin-api-key-2026',
             'preferences' => '{"timezone":"Pacific\\/Auckland","language":"en"}',
         ],
     ],

@@ -54,7 +54,13 @@ class FrontendForgotController implements Controller
             
             // Member accounts on the active tenant only; back-office staff reset via /admin/forgot.
             $user = DB::query("SELECT * FROM users WHERE username = ? AND site_id = ? AND deleted_at IS NULL AND role NOT IN ('super_admin', 'admin', 'editor') LIMIT 1", [$username, $siteId])->fetch();
-            
+
+            // Too many emails to this account already: answer as for an unknown username. Earlier
+            // links still work, so a stranger can't use this to stop someone resetting.
+            if ($user && !Security::canSendResetEmail($username)) {
+                $user = false;
+            }
+
             if ($user && !empty($user['email'])) {
                 $site = App::getCurrentSite();
                 $expiryMinutes = $site ? (int)$site->getModuleSetting('admin', 'password_reset_expiry_minutes', 60) : 60;
@@ -72,7 +78,7 @@ class FrontendForgotController implements Controller
                     $expires
                 ]);
                 
-                Logger::log($user['id'], 'frontend_password_reset_request', 'user', $user['id'], ['username' => $username, 'ip_address' => Security::getClientIp()]);
+                Logger::log($user['id'], 'frontend_password_reset_request', 'user', $user['id'], Security::throttleMeta($username));
                 
                 // Built on the site's stored domain, never the request's Host/X-Forwarded-Host.
                 $link = $site->absoluteUrl('/reset?token=' . $token);
@@ -94,10 +100,7 @@ class FrontendForgotController implements Controller
                 }
             } else {
                 // Log failed attempt to trigger rate limiting and prevent brute-force requests
-                Logger::log(null, 'password_reset_request_failed', 'user', null, [
-                    'username' => $username,
-                    'ip_address' => Security::getClientIp()
-                ]);
+                Logger::log(null, 'password_reset_request_failed', 'user', null, Security::throttleMeta($username));
                 // Introduce simulated timing delay to match successful path
                 \usleep(250000); // 250ms
             }
